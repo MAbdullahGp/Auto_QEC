@@ -23,12 +23,21 @@
   box-sizing: border-box;
 }
 
-html, body {
+html {
   margin: 0;
   padding: 0;
   width: 100%;
-  height: 100%;
+  min-height: 100%;
+  background: var(--void);
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
   min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   background: var(--void);
   color: var(--ivory);
   font-family: var(--font-display);
@@ -48,7 +57,7 @@ html, body {
 }
 
 /* ==========================================================================
-   REAL-TIME WEBGL LIVING MIST CANVAS + SPATIAL HAIRLINES
+   REAL-TIME WEBGL LIVING MIST CANVAS
    ========================================================================== */
 .mist-canvas {
   position: fixed;
@@ -59,20 +68,6 @@ html, body {
   z-index: 0;
   pointer-events: none;
 }
-
-body::before,
-body::after {
-  content: "";
-  position: fixed;
-  left: 36px;
-  right: 36px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent 0%, rgba(245, 244, 238, 0.08) 20%, rgba(245, 244, 238, 0.08) 80%, transparent 100%);
-  pointer-events: none;
-  z-index: 3;
-}
-body::before { top: 68px; }
-body::after { bottom: 68px; }
 
 /* ==========================================================================
    CUSTOM STUDIO CURSOR (Fine Desktop Pointers Only)
@@ -135,25 +130,34 @@ body::after { bottom: 68px; }
    MINIMAL FOUR-CORNER SPATIAL FRAME
    ========================================================================== */
 .corner-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
+  position: relative;
+  flex: 0 0 auto;
   z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 26px 36px;
+  padding: 22px 36px;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 400;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ivory-muted);
+}
+
+.corner-top::after,
+.corner-bottom::before {
+  content: "";
+  position: absolute;
+  left: 36px;
+  right: 36px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(245, 244, 238, 0.08) 20%, rgba(245, 244, 238, 0.08) 80%, transparent 100%);
   pointer-events: none;
 }
 
-.corner-top { top: 0; }
-.corner-bottom { bottom: 0; }
+.corner-top::after { bottom: 0; }
+.corner-bottom::before { top: 0; }
 
 .corner-mark {
   display: inline-flex;
@@ -278,12 +282,12 @@ body::after { bottom: 68px; }
 .stage {
   position: relative;
   z-index: 2;
-  min-height: 100dvh;
+  flex: 1 0 auto;
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 96px 28px;
+  padding: 36px 28px;
 }
 
 .stage-inner {
@@ -552,21 +556,19 @@ body::after { bottom: 68px; }
    ========================================================================== */
 @media (max-width: 640px) {
   .corner-bar {
-    padding: 20px 20px;
+    padding: 18px 20px;
     font-size: 10px;
     letter-spacing: 0.11em;
   }
 
-  body::before,
-  body::after {
+  .corner-top::after,
+  .corner-bottom::before {
     left: 20px;
     right: 20px;
   }
-  body::before { top: 56px; }
-  body::after { bottom: 56px; }
 
   .stage {
-    padding: 84px 22px;
+    padding: 28px 22px;
   }
 
   .hero-lead {
