@@ -238,10 +238,16 @@ body::after { bottom: 68px; }
   font-variant-numeric: tabular-nums;
 }
 
+.corner-left,
 .corner-right {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
+}
+
+.corner-sep {
+  color: var(--ivory-muted);
+  opacity: 0.55;
 }
 
 .repo-link {
@@ -569,6 +575,14 @@ body::after { bottom: 68px; }
   }
 
   .privacy-note {
+    display: none;
+  }
+
+  .corner-right {
+    gap: 10px;
+  }
+
+  .sound-label {
     display: none;
   }
 }
