@@ -209,20 +209,14 @@
       const dt = Math.min((now - lastNow) / 1000, 0.05);
       lastNow = now;
 
-      const prevX = shaderState.mouseX;
-      const prevY = shaderState.mouseY;
       shaderState.mouseX += (shaderState.targetMouseX - shaderState.mouseX) * 0.06;
       shaderState.mouseY += (shaderState.targetMouseY - shaderState.mouseY) * 0.06;
       shaderState.energy += (shaderState.targetEnergy - shaderState.energy) * 0.05;
       shaderState.tone += (shaderState.targetTone - shaderState.tone) * 0.05;
 
-      const mouseSpeed = Math.hypot(shaderState.mouseX - prevX, shaderState.mouseY - prevY) / Math.max(dt, 0.008);
-
       if (!REDUCED_MOTION.matches) {
         simTime += dt;
       }
-
-      sound.updateMist(simTime, shaderState.mouseX, shaderState.mouseY, mouseSpeed, shaderState.energy);
 
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform1f(uTime, simTime);
@@ -266,25 +260,18 @@
   }
 
   /* ------------------------------------------------------------------------
-     2. SPATIAL WEB AUDIO — LUSH REVERB AMBIENT PAD + DRIFTING GLASS CHIMES
+     2. SPATIAL WEB AUDIO — INTERACTION MICRO-SOUNDS ONLY (NO BACKGROUND DRONE)
      ------------------------------------------------------------------------ */
   const sound = (() => {
     let enabled = true;
     let ctx = null;
     let masterGain = null;
     let reverbNode = null;
-    let padFilter = null;
-    let padGain = null;
-    let ambientStarted = false;
-    let chimeTimer = null;
-    let lastSwishAt = 0;
 
     const MASTER_LEVEL = 0.72;
-    // Dreamy Cmaj9 / Lydian pentatonic scale for calm ambient notes
-    const AMBIENT_NOTES = [261.63, 329.63, 392.0, 493.88, 587.33, 659.25, 783.99];
 
-    /** Generate a silky 3.2-second stereo hall reverb impulse response (no external files). */
-    function createHallReverb(ac, duration = 3.2, decay = 2.8) {
+    /** Short warm stereo hall reverb for tactile UI chimes. */
+    function createHallReverb(ac, duration = 1.6, decay = 3.2) {
       const length = Math.floor(ac.sampleRate * duration);
       const impulse = ac.createBuffer(2, length, ac.sampleRate);
       for (let ch = 0; ch < 2; ch++) {
@@ -292,123 +279,14 @@
         let lp = 0;
         for (let i = 0; i < length; i++) {
           const t = i / length;
-          const env = Math.pow(1 - t, decay) * Math.min(1, i / (ac.sampleRate * 0.025));
-          // Low-pass smooth the tail so reverb sounds like warm velvet, never metallic hiss
-          lp = lp * 0.82 + (Math.random() * 2 - 1) * 0.18;
+          const env = Math.pow(1 - t, decay) * Math.min(1, i / (ac.sampleRate * 0.015));
+          lp = lp * 0.8 + (Math.random() * 2 - 1) * 0.2;
           data[i] = lp * env;
         }
       }
       const convolver = ac.createConvolver();
       convolver.buffer = impulse;
       return convolver;
-    }
-
-    /** Play one soft, warm glass/celesta note floating into the stereo hall reverb. */
-    function playGlassNote(freq, peak = 0.09, attack = 0.09, release = 2.6, panVal = 0) {
-      if (!enabled || !ctx || ctx.state !== "running" || !reverbNode) return;
-      const now = ctx.currentTime;
-
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const env = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
-
-      osc1.type = "sine";
-      osc1.frequency.setValueAtTime(freq, now);
-      // Soft octave harmonic shimmer at low level
-      osc2.type = "sine";
-      osc2.frequency.setValueAtTime(freq * 2, now);
-
-      const overtoneGain = ctx.createGain();
-      overtoneGain.gain.value = 0.14;
-
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(Math.min(freq * 3.2, 2400), now);
-
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(peak, now + attack);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + attack + release);
-
-      osc1.connect(filter);
-      osc2.connect(overtoneGain);
-      overtoneGain.connect(filter);
-      filter.connect(env);
-
-      let outNode = env;
-      if (typeof ctx.createStereoPanner === "function") {
-        const panner = ctx.createStereoPanner();
-        panner.pan.setValueAtTime(Math.max(-0.7, Math.min(0.7, panVal)), now);
-        env.connect(panner);
-        outNode = panner;
-      }
-
-      // Blend dry warmth + lush wet hall reverb
-      const dry = ctx.createGain();
-      dry.gain.value = 0.35;
-      const wet = ctx.createGain();
-      wet.gain.value = 0.85;
-
-      outNode.connect(dry);
-      dry.connect(masterGain);
-      outNode.connect(wet);
-      wet.connect(reverbNode);
-
-      osc1.start(now);
-      osc2.start(now);
-      osc1.stop(now + attack + release + 0.15);
-      osc2.stop(now + attack + release + 0.15);
-    }
-
-    function scheduleNextAmbientNote() {
-      clearTimeout(chimeTimer);
-      const delay = 3400 + Math.random() * 3200;
-      chimeTimer = setTimeout(() => {
-        if (enabled && ctx && ctx.state === "running" && !document.hidden) {
-          const note = AMBIENT_NOTES[Math.floor(Math.random() * AMBIENT_NOTES.length)];
-          const pan = (Math.random() - 0.5) * 0.9;
-          playGlassNote(note, 0.065, 0.18, 3.2, pan);
-        }
-        scheduleNextAmbientNote();
-      }, delay);
-    }
-
-    function startAmbientGraph(ac) {
-      if (ambientStarted || !masterGain || !reverbNode) return;
-      ambientStarted = true;
-
-      // Pure velvet sine Cmaj7 pad — zero noise, zero harsh buzz
-      padFilter = ac.createBiquadFilter();
-      padFilter.type = "lowpass";
-      padFilter.frequency.value = 420;
-      padFilter.Q.value = 0.5;
-
-      padGain = ac.createGain();
-      padGain.gain.value = 0.16;
-
-      padFilter.connect(padGain);
-      padGain.connect(reverbNode);
-      padGain.connect(masterGain);
-
-      const chord = [
-        { freq: 130.81, detune: -2.0, gain: 0.34 }, // C3 warm root
-        { freq: 196.00, detune:  1.8, gain: 0.24 }, // G3 open fifth
-        { freq: 246.94, detune: -1.5, gain: 0.14 }, // B3 lush major 7th
-        { freq: 329.63, detune:  2.2, gain: 0.11 }, // E4 airy top
-      ];
-
-      for (const v of chord) {
-        const osc = ac.createOscillator();
-        const vg = ac.createGain();
-        osc.type = "sine";
-        osc.frequency.value = v.freq;
-        osc.detune.value = v.detune;
-        vg.gain.value = v.gain;
-        osc.connect(vg);
-        vg.connect(padFilter);
-        osc.start();
-      }
-
-      scheduleNextAmbientNote();
     }
 
     function ensureContext() {
@@ -422,44 +300,72 @@
         comp.ratio.value = 3;
 
         masterGain = ctx.createGain();
-        masterGain.gain.value = 0.0001;
+        masterGain.gain.value = MASTER_LEVEL;
 
-        reverbNode = createHallReverb(ctx, 3.2, 2.8);
+        reverbNode = createHallReverb(ctx);
         const reverbReturn = ctx.createGain();
-        reverbReturn.gain.value = 0.62;
+        reverbReturn.gain.value = 0.45;
         reverbNode.connect(reverbReturn);
         reverbReturn.connect(masterGain);
 
         masterGain.connect(comp);
         comp.connect(ctx.destination);
       }
-      startAmbientGraph(ctx);
       if (enabled && ctx.state === "suspended") {
-        ctx.resume().then(() => {
-          if (enabled && !document.hidden) {
-            rampMaster(MASTER_LEVEL, 0.7);
-            playGlassNote(392.0, 0.075, 0.12, 2.6, 0);
-          }
-        }).catch(() => {});
-      } else if (enabled && ctx.state === "running" && !document.hidden) {
-        rampMaster(MASTER_LEVEL, 0.55);
+        ctx.resume().catch(() => {});
       }
       return ctx;
     }
 
-    function rampMaster(target, seconds = 0.45) {
-      if (!ctx || !masterGain) return;
-      const now = ctx.currentTime;
-      masterGain.gain.cancelScheduledValues(now);
-      masterGain.gain.setTargetAtTime(Math.max(0.0001, target), now, seconds / 3);
+    function playChime(freq, peak = 0.09, attack = 0.015, release = 0.55) {
+      if (!enabled) return;
+      const ac = ensureContext();
+      if (!ac || ac.state !== "running" || !reverbNode) return;
+      const now = ac.currentTime;
+
+      const osc1 = ac.createOscillator();
+      const osc2 = ac.createOscillator();
+      const overtoneGain = ac.createGain();
+      const filter = ac.createBiquadFilter();
+      const env = ac.createGain();
+
+      osc1.type = "sine";
+      osc1.frequency.setValueAtTime(freq, now);
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(freq * 2, now);
+      overtoneGain.gain.value = 0.14;
+
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(Math.min(freq * 3, 2400), now);
+
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(peak, now + attack);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + attack + release);
+
+      osc1.connect(filter);
+      osc2.connect(overtoneGain);
+      overtoneGain.connect(filter);
+      filter.connect(env);
+
+      const dry = ac.createGain();
+      dry.gain.value = 0.45;
+      const wet = ac.createGain();
+      wet.gain.value = 0.65;
+
+      env.connect(dry);
+      dry.connect(masterGain);
+      env.connect(wet);
+      wet.connect(reverbNode);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + attack + release + 0.08);
+      osc2.stop(now + attack + release + 0.08);
     }
 
     function init() {
-      ensureContext();
-
-      const unlock = (e) => {
+      const unlock = () => {
         if (!enabled) return;
-        if (e.target && e.target.closest && e.target.closest("#soundToggle")) return;
         const ac = ensureContext();
         if (ac && ac.state === "running") {
           window.removeEventListener("pointerdown", unlock, true);
@@ -470,15 +376,6 @@
       window.addEventListener("pointerdown", unlock, true);
       window.addEventListener("keydown", unlock, true);
       window.addEventListener("touchstart", unlock, true);
-
-      document.addEventListener("visibilitychange", () => {
-        if (!ctx || !enabled) return;
-        if (document.hidden) {
-          rampMaster(0.0001, 0.3);
-        } else if (ctx.state === "running") {
-          rampMaster(MASTER_LEVEL, 0.55);
-        }
-      });
     }
 
     return {
@@ -488,55 +385,21 @@
         if (enabled) {
           const ac = ensureContext();
           if (ac) {
-            ac.resume().then(() => {
-              rampMaster(MASTER_LEVEL, 0.45);
-              playGlassNote(523.25, 0.11, 0.04, 1.8, 0);
-            }).catch(() => {});
+            ac.resume().then(() => playChime(523.25, 0.10, 0.015, 0.7)).catch(() => {});
           }
-        } else if (ctx) {
-          rampMaster(0.0001, 0.3);
-          setTimeout(() => {
-            if (!enabled && ctx && ctx.state === "running") {
-              ctx.suspend().catch(() => {});
-            }
-          }, 360);
         }
         return enabled;
       },
-      updateMist(simTime, mouseX, mouseY, mouseSpeed, energy) {
-        if (!enabled || !ctx || ctx.state !== "running") return;
-        const now = ctx.currentTime;
-        const breathe = 0.5 + 0.5 * Math.sin(simTime * 0.38);
-
-        if (padFilter) {
-          const targetFreq = 320 + breathe * 180 + (1 - mouseY) * 140 + energy * 180;
-          padFilter.frequency.setTargetAtTime(targetFreq, now, 0.28);
-        }
-        if (padGain) {
-          const targetGain = 0.14 + breathe * 0.045 + energy * 0.04;
-          padGain.gain.setTargetAtTime(targetGain, now, 0.3);
-        }
-
-        // Gentle glass sparkle when gliding smoothly across the living mist
-        if (mouseSpeed > 0.75 && performance.now() - lastSwishAt > 1100) {
-          lastSwishAt = performance.now();
-          const idx = Math.min(
-            AMBIENT_NOTES.length - 1,
-            Math.max(0, Math.floor((1 - mouseY) * AMBIENT_NOTES.length))
-          );
-          playGlassNote(AMBIENT_NOTES[idx], 0.05, 0.08, 2.2, (mouseX - 0.5) * 1.1);
-        }
-      },
       hover() {
-        playGlassNote(587.33, 0.085, 0.015, 0.55, 0);
+        playChime(587.33, 0.085, 0.012, 0.42);
       },
       success() {
-        playGlassNote(523.25, 0.13, 0.02, 1.4, -0.2);
-        setTimeout(() => playGlassNote(659.25, 0.12, 0.02, 1.6, 0.0), 110);
-        setTimeout(() => playGlassNote(783.99, 0.11, 0.02, 2.0, 0.25), 220);
+        playChime(523.25, 0.12, 0.015, 0.9);
+        setTimeout(() => playChime(659.25, 0.11, 0.015, 1.0), 95);
+        setTimeout(() => playChime(783.99, 0.10, 0.015, 1.2), 190);
       },
       hint() {
-        playGlassNote(493.88, 0.10, 0.02, 1.0, 0);
+        playChime(493.88, 0.095, 0.015, 0.65);
       },
     };
   })();
