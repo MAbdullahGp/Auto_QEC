@@ -502,9 +502,9 @@
   }
 
   /* ------------------------------------------------------------------------
-     4. BOOKMARKLET LOADER + COPY CONTROLLER
+     4. BOOKMARKLET DRAG & COPY CONTROLLER (Static Inline URI — Zero Fetch)
      ------------------------------------------------------------------------ */
-  async function initBookmarklet() {
+  function initBookmarklet() {
     const bookmarkLink = document.getElementById("bookmarkletLink");
     const copyBtn = document.getElementById("copyScriptBtn");
     const copyLabel = document.getElementById("copyBtnLabel");
@@ -514,8 +514,7 @@
     const soundLabel = document.getElementById("soundLabel");
 
     let clearStatusTimer = null;
-    let bookmarkletHref = "";
-    let rawScript = "";
+    const bookmarkletHref = bookmarkLink.getAttribute("href") || "";
 
     function showStatus(state, message, duration = 4200) {
       clearTimeout(clearStatusTimer);
@@ -536,23 +535,13 @@
       soundLabel.textContent = isOn ? "SOUND ON" : "SOUND OFF";
     });
 
-    // Build self-contained bookmarklet URI from /autofill.js so zero external requests run on portals.au.edu.pk
-    try {
-      const res = await fetch("/autofill.js");
-      rawScript = await res.text();
-      const compact = rawScript
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/^\s*\/\/.*$/gm, "")
-        .replace(/\n\s*/g, " ")
-        .trim();
-      bookmarkletHref = "javascript:" + encodeURIComponent(compact);
-      bookmarkLink.setAttribute("href", bookmarkletHref);
-    } catch {
-      showStatus("info", "Reload page to initialize bookmarklet script.", 0);
-    }
-
-    // Drag start feedback
-    bookmarkLink.addEventListener("dragstart", () => {
+    // Explicit dataTransfer guarantees reliable drag-to-bookmarks across Chrome, Edge, Brave & Firefox
+    bookmarkLink.addEventListener("dragstart", (e) => {
+      if (e.dataTransfer && bookmarkletHref.startsWith("javascript:")) {
+        e.dataTransfer.effectAllowed = "copyLink";
+        e.dataTransfer.setData("text/uri-list", bookmarkletHref);
+        e.dataTransfer.setData("text/plain", bookmarkletHref);
+      }
       shaderState.targetEnergy = 0.7;
       sound.hint();
       showStatus("info", "Drop onto your browser’s bookmarks bar.", 3600);
@@ -570,10 +559,9 @@
     });
 
     copyBtn.addEventListener("click", async () => {
-      const toCopy = bookmarkletHref || rawScript;
-      if (!toCopy) return;
+      if (!bookmarkletHref) return;
       try {
-        await navigator.clipboard.writeText(toCopy);
+        await navigator.clipboard.writeText(bookmarkletHref);
         shaderState.targetTone = 1.0;
         sound.success();
         copyLabel.textContent = "Copied";

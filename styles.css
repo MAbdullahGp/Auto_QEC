@@ -392,16 +392,22 @@ body {
   text-transform: uppercase;
   cursor: grab;
   overflow: hidden;
-  will-change: transform;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: element;
   transition:
     border-color 240ms ease,
-    color 240ms ease,
-    transform 160ms var(--ease-out);
+    color 240ms ease;
 }
 
 .magnetic-btn:active {
   cursor: grabbing;
-  transform: scale(0.975);
+}
+
+.magnetic-btn > * {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .btn-curtain {
@@ -419,6 +425,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 12px;
+  pointer-events: none;
 }
 
 .btn-arrow {
