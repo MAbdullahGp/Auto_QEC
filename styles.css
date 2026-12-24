@@ -238,6 +238,34 @@ body::after { bottom: 68px; }
   font-variant-numeric: tabular-nums;
 }
 
+.corner-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.repo-link {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ivory-soft);
+  text-decoration: none;
+  transition: color 180ms ease;
+}
+
+.gh-ico {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .repo-link:hover {
+    color: var(--gold);
+  }
+}
+
 /* ==========================================================================
    CENTER STAGE — UNBOXED EDITORIAL COMPOSITION
    ========================================================================== */
