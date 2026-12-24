@@ -266,71 +266,140 @@
   }
 
   /* ------------------------------------------------------------------------
-     2. SPATIAL WEB AUDIO — LIVING MIST AMBIENT SOUNDSCAPE + INTERACTION SFX
+     2. SPATIAL WEB AUDIO — LUSH REVERB AMBIENT PAD + DRIFTING GLASS CHIMES
      ------------------------------------------------------------------------ */
   const sound = (() => {
     let enabled = true;
     let ctx = null;
     let masterGain = null;
-    let ambientStarted = false;
+    let reverbNode = null;
     let padFilter = null;
-    let windFilter = null;
-    let windGain = null;
-    let windPanner = null;
+    let padGain = null;
+    let ambientStarted = false;
+    let chimeTimer = null;
+    let lastSwishAt = 0;
 
-    const MASTER_LEVEL = 0.78;
+    const MASTER_LEVEL = 0.72;
+    // Dreamy Cmaj9 / Lydian pentatonic scale for calm ambient notes
+    const AMBIENT_NOTES = [261.63, 329.63, 392.0, 493.88, 587.33, 659.25, 783.99];
 
-    function createPinkNoiseBuffer(ac, seconds = 4) {
-      const length = Math.floor(ac.sampleRate * seconds);
-      const buffer = ac.createBuffer(1, length, ac.sampleRate);
-      const data = buffer.getChannelData(0);
-      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-      for (let i = 0; i < length; i++) {
-        const white = Math.random() * 2 - 1;
-        b0 = 0.99886 * b0 + white * 0.0555179;
-        b1 = 0.99332 * b1 + white * 0.0750759;
-        b2 = 0.96900 * b2 + white * 0.1538520;
-        b3 = 0.86650 * b3 + white * 0.3104856;
-        b4 = 0.55000 * b4 + white * 0.5329522;
-        b5 = -0.7616 * b5 - white * 0.0168980;
-        data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.045;
-        b6 = white * 0.115926;
+    /** Generate a silky 3.2-second stereo hall reverb impulse response (no external files). */
+    function createHallReverb(ac, duration = 3.2, decay = 2.8) {
+      const length = Math.floor(ac.sampleRate * duration);
+      const impulse = ac.createBuffer(2, length, ac.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = impulse.getChannelData(ch);
+        let lp = 0;
+        for (let i = 0; i < length; i++) {
+          const t = i / length;
+          const env = Math.pow(1 - t, decay) * Math.min(1, i / (ac.sampleRate * 0.025));
+          // Low-pass smooth the tail so reverb sounds like warm velvet, never metallic hiss
+          lp = lp * 0.82 + (Math.random() * 2 - 1) * 0.18;
+          data[i] = lp * env;
+        }
       }
-      // Crossfade loop seam smoothly
-      const fade = Math.min(2400, Math.floor(length * 0.05));
-      for (let i = 0; i < fade; i++) {
-        const t = i / fade;
-        data[length - fade + i] = data[length - fade + i] * (1 - t) + data[i] * t;
+      const convolver = ac.createConvolver();
+      convolver.buffer = impulse;
+      return convolver;
+    }
+
+    /** Play one soft, warm glass/celesta note floating into the stereo hall reverb. */
+    function playGlassNote(freq, peak = 0.09, attack = 0.09, release = 2.6, panVal = 0) {
+      if (!enabled || !ctx || ctx.state !== "running" || !reverbNode) return;
+      const now = ctx.currentTime;
+
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const env = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+
+      osc1.type = "sine";
+      osc1.frequency.setValueAtTime(freq, now);
+      // Soft octave harmonic shimmer at low level
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(freq * 2, now);
+
+      const overtoneGain = ctx.createGain();
+      overtoneGain.gain.value = 0.14;
+
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(Math.min(freq * 3.2, 2400), now);
+
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(peak, now + attack);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + attack + release);
+
+      osc1.connect(filter);
+      osc2.connect(overtoneGain);
+      overtoneGain.connect(filter);
+      filter.connect(env);
+
+      let outNode = env;
+      if (typeof ctx.createStereoPanner === "function") {
+        const panner = ctx.createStereoPanner();
+        panner.pan.setValueAtTime(Math.max(-0.7, Math.min(0.7, panVal)), now);
+        env.connect(panner);
+        outNode = panner;
       }
-      return buffer;
+
+      // Blend dry warmth + lush wet hall reverb
+      const dry = ctx.createGain();
+      dry.gain.value = 0.35;
+      const wet = ctx.createGain();
+      wet.gain.value = 0.85;
+
+      outNode.connect(dry);
+      dry.connect(masterGain);
+      outNode.connect(wet);
+      wet.connect(reverbNode);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + attack + release + 0.15);
+      osc2.stop(now + attack + release + 0.15);
+    }
+
+    function scheduleNextAmbientNote() {
+      clearTimeout(chimeTimer);
+      const delay = 3400 + Math.random() * 3200;
+      chimeTimer = setTimeout(() => {
+        if (enabled && ctx && ctx.state === "running" && !document.hidden) {
+          const note = AMBIENT_NOTES[Math.floor(Math.random() * AMBIENT_NOTES.length)];
+          const pan = (Math.random() - 0.5) * 0.9;
+          playGlassNote(note, 0.065, 0.18, 3.2, pan);
+        }
+        scheduleNextAmbientNote();
+      }, delay);
     }
 
     function startAmbientGraph(ac) {
-      if (ambientStarted || !masterGain) return;
+      if (ambientStarted || !masterGain || !reverbNode) return;
       ambientStarted = true;
 
-      // Layer A: Deep atmospheric obsidian drone chord (D2 + A2 + A3)
+      // Pure velvet sine Cmaj7 pad — zero noise, zero harsh buzz
       padFilter = ac.createBiquadFilter();
       padFilter.type = "lowpass";
-      padFilter.frequency.value = 260;
-      padFilter.Q.value = 0.9;
+      padFilter.frequency.value = 420;
+      padFilter.Q.value = 0.5;
 
-      const padGain = ac.createGain();
-      padGain.gain.value = 0.22;
+      padGain = ac.createGain();
+      padGain.gain.value = 0.16;
+
       padFilter.connect(padGain);
+      padGain.connect(reverbNode);
       padGain.connect(masterGain);
 
-      const voices = [
-        { freq: 73.42, type: "sine", detune: 0, gain: 0.55 },
-        { freq: 110.0, type: "triangle", detune: 3.5, gain: 0.26 },
-        { freq: 146.83, type: "sine", detune: -4.0, gain: 0.20 },
-        { freq: 220.0, type: "sine", detune: 2.5, gain: 0.09 },
+      const chord = [
+        { freq: 130.81, detune: -2.0, gain: 0.34 }, // C3 warm root
+        { freq: 196.00, detune:  1.8, gain: 0.24 }, // G3 open fifth
+        { freq: 246.94, detune: -1.5, gain: 0.14 }, // B3 lush major 7th
+        { freq: 329.63, detune:  2.2, gain: 0.11 }, // E4 airy top
       ];
 
-      for (const v of voices) {
+      for (const v of chord) {
         const osc = ac.createOscillator();
         const vg = ac.createGain();
-        osc.type = v.type;
+        osc.type = "sine";
         osc.frequency.value = v.freq;
         osc.detune.value = v.detune;
         vg.gain.value = v.gain;
@@ -339,32 +408,7 @@
         osc.start();
       }
 
-      // Layer B: Cursor-reactive living mist wind (filtered pink noise + stereo pan)
-      const noiseSrc = ac.createBufferSource();
-      noiseSrc.buffer = createPinkNoiseBuffer(ac, 4);
-      noiseSrc.loop = true;
-
-      windFilter = ac.createBiquadFilter();
-      windFilter.type = "bandpass";
-      windFilter.frequency.value = 290;
-      windFilter.Q.value = 1.45;
-
-      windGain = ac.createGain();
-      windGain.gain.value = 0.16;
-
-      noiseSrc.connect(windFilter);
-      windFilter.connect(windGain);
-
-      if (typeof ac.createStereoPanner === "function") {
-        windPanner = ac.createStereoPanner();
-        windPanner.pan.value = 0;
-        windGain.connect(windPanner);
-        windPanner.connect(masterGain);
-      } else {
-        windGain.connect(masterGain);
-      }
-
-      noiseSrc.start();
+      scheduleNextAmbientNote();
     }
 
     function ensureContext() {
@@ -372,56 +416,47 @@
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return null;
         ctx = new AudioCtx();
+
         const comp = ctx.createDynamicsCompressor();
-        comp.threshold.value = -14;
+        comp.threshold.value = -16;
         comp.ratio.value = 3;
+
         masterGain = ctx.createGain();
         masterGain.gain.value = 0.0001;
+
+        reverbNode = createHallReverb(ctx, 3.2, 2.8);
+        const reverbReturn = ctx.createGain();
+        reverbReturn.gain.value = 0.62;
+        reverbNode.connect(reverbReturn);
+        reverbReturn.connect(masterGain);
+
         masterGain.connect(comp);
         comp.connect(ctx.destination);
       }
       startAmbientGraph(ctx);
       if (enabled && ctx.state === "suspended") {
         ctx.resume().then(() => {
-          if (enabled && !document.hidden) rampMaster(MASTER_LEVEL, 0.55);
+          if (enabled && !document.hidden) {
+            rampMaster(MASTER_LEVEL, 0.7);
+            playGlassNote(392.0, 0.075, 0.12, 2.6, 0);
+          }
         }).catch(() => {});
       } else if (enabled && ctx.state === "running" && !document.hidden) {
-        rampMaster(MASTER_LEVEL, 0.45);
+        rampMaster(MASTER_LEVEL, 0.55);
       }
       return ctx;
     }
 
-    function rampMaster(target, seconds = 0.35) {
+    function rampMaster(target, seconds = 0.45) {
       if (!ctx || !masterGain) return;
       const now = ctx.currentTime;
       masterGain.gain.cancelScheduledValues(now);
       masterGain.gain.setTargetAtTime(Math.max(0.0001, target), now, seconds / 3);
     }
 
-    function tone(freq, duration = 0.1, gainPeak = 0.11, type = "sine", glideTo = null) {
-      if (!enabled) return;
-      const ac = ensureContext();
-      if (!ac || ac.state !== "running") return;
-      const now = ac.currentTime;
-      const osc = ac.createOscillator();
-      const gain = ac.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, now + duration);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.014);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-      osc.connect(gain);
-      gain.connect(masterGain);
-      osc.start(now);
-      osc.stop(now + duration + 0.03);
-    }
-
     function init() {
-      // Attempt immediate start (succeeds if browser allows autoplay)
       ensureContext();
 
-      // Seamless unlock on first user interaction when browser autoplay policy holds AudioContext suspended
       const unlock = (e) => {
         if (!enabled) return;
         if (e.target && e.target.closest && e.target.closest("#soundToggle")) return;
@@ -436,13 +471,12 @@
       window.addEventListener("keydown", unlock, true);
       window.addEventListener("touchstart", unlock, true);
 
-      // Pause cleanly when switching away from the tab
       document.addEventListener("visibilitychange", () => {
         if (!ctx || !enabled) return;
         if (document.hidden) {
-          rampMaster(0.0001, 0.25);
+          rampMaster(0.0001, 0.3);
         } else if (ctx.state === "running") {
-          rampMaster(MASTER_LEVEL, 0.45);
+          rampMaster(MASTER_LEVEL, 0.55);
         }
       });
     }
@@ -455,53 +489,54 @@
           const ac = ensureContext();
           if (ac) {
             ac.resume().then(() => {
-              rampMaster(MASTER_LEVEL, 0.4);
-              tone(392, 0.16, 0.14, "sine", 523.25);
+              rampMaster(MASTER_LEVEL, 0.45);
+              playGlassNote(523.25, 0.11, 0.04, 1.8, 0);
             }).catch(() => {});
           }
         } else if (ctx) {
-          rampMaster(0.0001, 0.28);
+          rampMaster(0.0001, 0.3);
           setTimeout(() => {
             if (!enabled && ctx && ctx.state === "running") {
               ctx.suspend().catch(() => {});
             }
-          }, 340);
+          }, 360);
         }
         return enabled;
       },
       updateMist(simTime, mouseX, mouseY, mouseSpeed, energy) {
         if (!enabled || !ctx || ctx.state !== "running") return;
         const now = ctx.currentTime;
-        const clampedSpeed = Math.min(mouseSpeed || 0, 2.2);
-        const breathe = 0.5 + 0.5 * Math.sin(simTime * 0.42);
+        const breathe = 0.5 + 0.5 * Math.sin(simTime * 0.38);
 
         if (padFilter) {
-          const padFreq = 220 + breathe * 95 + clampedSpeed * 110 + energy * 180;
-          padFilter.frequency.setTargetAtTime(padFreq, now, 0.18);
+          const targetFreq = 320 + breathe * 180 + (1 - mouseY) * 140 + energy * 180;
+          padFilter.frequency.setTargetAtTime(targetFreq, now, 0.28);
         }
-        if (windFilter) {
-          const windFreq = 240 + (1 - mouseY) * 260 + clampedSpeed * 220 + energy * 160;
-          windFilter.frequency.setTargetAtTime(windFreq, now, 0.14);
+        if (padGain) {
+          const targetGain = 0.14 + breathe * 0.045 + energy * 0.04;
+          padGain.gain.setTargetAtTime(targetGain, now, 0.3);
         }
-        if (windGain) {
-          const targetWind = 0.15 + breathe * 0.05 + clampedSpeed * 0.16 + energy * 0.12;
-          windGain.gain.setTargetAtTime(Math.min(targetWind, 0.55), now, 0.14);
-        }
-        if (windPanner) {
-          const pan = Math.max(-0.55, Math.min(0.55, (mouseX - 0.5) * 1.1));
-          windPanner.pan.setTargetAtTime(pan, now, 0.14);
+
+        // Gentle glass sparkle when gliding smoothly across the living mist
+        if (mouseSpeed > 0.75 && performance.now() - lastSwishAt > 1100) {
+          lastSwishAt = performance.now();
+          const idx = Math.min(
+            AMBIENT_NOTES.length - 1,
+            Math.max(0, Math.floor((1 - mouseY) * AMBIENT_NOTES.length))
+          );
+          playGlassNote(AMBIENT_NOTES[idx], 0.05, 0.08, 2.2, (mouseX - 0.5) * 1.1);
         }
       },
       hover() {
-        tone(480, 0.085, 0.10, "sine", 540);
+        playGlassNote(587.33, 0.085, 0.015, 0.55, 0);
       },
       success() {
-        tone(523.25, 0.28, 0.17, "sine");
-        setTimeout(() => tone(659.25, 0.34, 0.16, "sine"), 95);
-        setTimeout(() => tone(783.99, 0.42, 0.14, "sine"), 190);
+        playGlassNote(523.25, 0.13, 0.02, 1.4, -0.2);
+        setTimeout(() => playGlassNote(659.25, 0.12, 0.02, 1.6, 0.0), 110);
+        setTimeout(() => playGlassNote(783.99, 0.11, 0.02, 2.0, 0.25), 220);
       },
       hint() {
-        tone(349.23, 0.14, 0.14, "triangle", 440);
+        playGlassNote(493.88, 0.10, 0.02, 1.0, 0);
       },
     };
   })();
