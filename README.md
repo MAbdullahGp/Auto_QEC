@@ -1,17 +1,17 @@
 # AU QEC Auto-Filler
 
-Minimalist web experience for automatically completing Air University QEC evaluation surveys (`P-1`, `P-10`, `P-10A`), built with **zero external npm dependencies** and ready to deploy straight to **Netlify**.
+Minimalist **Netlify-hosted** Air University QEC auto-fill tool with full CAPTCHA compatibility — you log in and solve the CAPTCHA directly on `portals.au.edu.pk/qec/login.aspx`, then trigger the bookmark once to complete all pending evaluation forms (`P-1`, `P-10`, `P-10A`) inside your authenticated browser tab.
 
-## Features
+## How It Works
 
-- **Living Mist WebGL Shader** — real-time domain-warped GLSL volumetric mist that reacts organically to pointer movement and form state.
-- **Minimal Two-Field Interface** — enter your AU Registration ID and password, click submit, done.
-- **Spatial Micro-Sound** — optional synthesized Web Audio tactile cues (`SOUND ON / OFF`).
-- **Zero-Dependency Netlify Function** — pure-HTTP ASP.NET WebForms automation in `netlify/functions/submit-qec.mjs` with zero packages and zero vulnerabilities. Credentials exist strictly in memory during the request and are never stored.
+1. Open the hosted site and drag **AU QEC Auto-Fill** to your browser's bookmarks bar (or click **Copy Script** and save it as a bookmark URL).
+2. Sign in and complete the CAPTCHA directly on [portals.au.edu.pk/qec/login.aspx](https://portals.au.edu.pk/qec/login.aspx).
+3. Click the **AU QEC Auto-Fill** bookmark once signed in — a compact status HUD completes all pending Course, Teacher, and Online Learning evaluations using your active session.
+
+- **Zero backend / zero password collection:** Your credentials never leave `portals.au.edu.pk`.
+- **Zero npm dependencies:** Pure static HTML/CSS/JS + WebGL GLSL living-mist shader.
 
 ## Run Locally
-
-No `npm install` required (Node.js 18+):
 
 ```bash
 npm run dev
@@ -21,10 +21,10 @@ Open `http://localhost:8888`.
 
 ## Deploy to Netlify
 
-1. Push this repository to GitHub (`MAbdullahGp/au-qec-autofiller`).
-2. In Netlify, choose **Add new site → Import an existing project** and connect this repository.
-3. Netlify reads `netlify.toml` automatically (publish directory `.`, functions directory `netlify/functions`) and deploys both the site and `/api/submit-qec`.
+1. Push to GitHub (`MAbdullahGp/au-qec-autofiller`).
+2. In Netlify, choose **Add new site → Import an existing project** and connect the repository.
+3. Netlify reads `netlify.toml` and publishes directly from `.`.
 
 ## Disclaimer & License
 
-Independent open-source student project by [MAbdullahGp](https://github.com/MAbdullahGp). Not affiliated with or endorsed by Air University or its Quality Enhancement Cell. Licensed under the [MIT License](LICENSE).
+Independent open-source student utility by [MAbdullahGp](https://github.com/MAbdullahGp). Not affiliated with or endorsed by Air University or its Quality Enhancement Cell. Licensed under the [MIT License](LICENSE).

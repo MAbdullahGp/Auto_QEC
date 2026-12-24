@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Air University QEC Auto-Filler — minimalist portal automation.">
+  <meta name="description" content="Air University QEC Auto-Filler — one-click bookmarklet after manual CAPTCHA login.">
   <meta name="theme-color" content="#050608">
-  <title>Air University — QEC Portal</title>
+  <title>Air University — QEC Auto-Fill</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -47,83 +47,82 @@
   <!-- Center Stage — Unboxed Editorial Experience -->
   <main class="stage">
     <div class="stage-inner">
-      <h1 class="hero-title" aria-label="Air University QEC Portal">
+      <h1 class="hero-title" aria-label="Air University QEC Auto-Fill">
         <span class="title-mask"><span class="title-line title-light">Air University</span></span>
-        <span class="title-mask"><span class="title-line title-bold">QEC Portal</span></span>
+        <span class="title-mask"><span class="title-line title-bold">QEC Auto-Fill</span></span>
       </h1>
 
-      <form class="portal-form" id="qecForm" autocomplete="off" novalidate>
-        <div class="field" data-field>
-          <input
-            id="regId"
-            name="regId"
-            type="text"
-            inputmode="numeric"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder=" "
-            required
-          >
-          <label for="regId">Registration ID</label>
-          <span class="field-beam" aria-hidden="true"></span>
-        </div>
+      <p class="hero-lead">
+        Sign in and solve the CAPTCHA directly on Air University’s portal, then trigger the bookmark once to complete every pending evaluation inside your tab.
+      </p>
 
-        <div class="field field-password" data-field>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autocomplete="new-password"
-            placeholder=" "
-            required
-          >
-          <label for="password">Password</label>
-          <button
-            type="button"
-            class="reveal-btn"
-            id="revealBtn"
-            aria-label="Show password"
-            aria-pressed="false"
-          >
-            <svg class="ico eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7S2 12 2 12Z"/>
-              <circle cx="12" cy="12" r="2.8"/>
+      <div class="action-zone">
+        <!-- Draggable Magnetic Bookmarklet Pill -->
+        <a
+          id="bookmarkletLink"
+          href="#bookmarklet"
+          class="magnetic-btn"
+          draggable="true"
+          title="Drag this button to your browser bookmarks bar"
+          data-magnetic
+        >
+          <span class="btn-curtain" aria-hidden="true"></span>
+          <span class="btn-content">
+            <span class="btn-label">AU QEC Auto-Fill</span>
+            <svg class="btn-arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="15" x2="15" y2="5"/>
+              <polyline points="7.5 5 15 5 15 12.5"/>
             </svg>
-            <svg class="ico eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M17.9 17.9A10.6 10.6 0 0 1 12 19c-6.2 0-10-7-10-7a18.2 18.2 0 0 1 5.1-5.8"/>
-              <path d="M9.9 5.2A10.4 10.4 0 0 1 12 5c6.2 0 10 7 10 7a18.8 18.8 0 0 1-2.3 3.2"/>
-              <line x1="2" y1="2" x2="22" y2="22"/>
-            </svg>
-          </button>
-          <span class="field-beam" aria-hidden="true"></span>
-        </div>
+          </span>
+        </a>
 
-        <div class="submit-row">
-          <button type="submit" class="magnetic-btn" id="submitBtn" data-magnetic>
-            <span class="btn-curtain" aria-hidden="true"></span>
-            <span class="btn-content">
-              <span class="btn-label" id="btnLabel">Auto-Fill Forms</span>
-              <svg class="btn-arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="3.5" y1="10" x2="15.5" y2="10"/>
-                <polyline points="10.5 5 15.5 10 10.5 15"/>
-              </svg>
-            </span>
+        <div class="secondary-links">
+          <a
+            href="https://portals.au.edu.pk/qec/login.aspx"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="quiet-link"
+            id="openPortalLink"
+          >
+            <span>Open QEC Portal</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+
+          <span class="link-sep" aria-hidden="true">·</span>
+
+          <button type="button" class="quiet-link" id="copyScriptBtn">
+            <span id="copyBtnLabel">Copy Script</span>
           </button>
         </div>
 
-        <!-- Single-line kinetic status feedback (hidden while idle) -->
+        <!-- Single-line kinetic status readout -->
         <div class="status-line" id="statusLine" role="status" aria-live="polite" data-state="idle">
           <span class="status-pulse" aria-hidden="true"></span>
           <span class="status-text" id="statusText"></span>
-          <button type="button" class="reset-link" id="resetBtn" hidden>Reset</button>
         </div>
-      </form>
+      </div>
+
+      <!-- Minimal 3-step hairline guide (no boxes, no cards) -->
+      <ol class="steps-rail" aria-label="How to use">
+        <li>
+          <span class="step-idx">01</span>
+          <span class="step-copy">Drag button above to your bookmarks bar</span>
+        </li>
+        <li>
+          <span class="step-idx">02</span>
+          <span class="step-copy">Log in &amp; solve CAPTCHA on portals.au.edu.pk</span>
+        </li>
+        <li>
+          <span class="step-idx">03</span>
+          <span class="step-copy">Click the bookmark to submit all pending forms</span>
+        </li>
+      </ol>
     </div>
   </main>
 
   <footer class="corner-bar corner-bottom">
     <span class="coords">33.7138° N &nbsp;·&nbsp; 73.0247° E</span>
-    <span class="privacy-note">MEMORY ONLY &nbsp;·&nbsp; ZERO STORAGE</span>
+    <span class="privacy-note">CLIENT-SIDE ONLY &nbsp;·&nbsp; NO PASSWORD COLLECTED</span>
   </footer>
 
   <script src="/app.js" defer></script>
