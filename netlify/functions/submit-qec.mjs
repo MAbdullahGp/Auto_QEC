@@ -1,10 +1,8 @@
 /**
  * Netlify Serverless Function — Air University QEC Auto-Filler
- * Pure HTTP ASP.NET WebForms client (cookie jar + __VIEWSTATE postbacks).
- * Credentials are used strictly in memory for this single invocation and never stored or logged.
+ * Zero-dependency pure-HTTP ASP.NET WebForms client (Node 18+ native fetch).
+ * Credentials live strictly in memory for this single invocation and are never stored or logged.
  */
-
-import * as cheerio from "cheerio";
 
 const PORTAL_BASE = "https://portals.au.edu.pk/qec/";
 const LOGIN_URL = `${PORTAL_BASE}login.aspx`;
@@ -38,7 +36,186 @@ const USER_AGENT =
 
 const MAX_ENTRIES_PER_FORM = 35;
 
-/** Minimal per-request cookie jar preserving cookies across 302 redirects. */
+/* ── HTML Entity & Lightweight Form Parser (Zero Dependencies) ──────────── */
+
+function decodeEntities(str) {
+  return String(str || "")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&");
+}
+
+function stripTags(html) {
+  return decodeEntities(String(html || "").replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseAttributes(rawAttrs) {
+  const attrs = Object.create(null);
+  const re = /([a-zA-Z0-9_:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  let m;
+  while ((m = re.exec(rawAttrs)) !== null) {
+    const key = m[1].toLowerCase();
+    const val = m[2] ?? m[3] ?? m[4] ?? "";
+    attrs[key] = decodeEntities(val);
+    if (m[2] === undefined && m[3] === undefined && m[4] === undefined) {
+      attrs[`__bool_${key}`] = true;
+    }
+  }
+  return attrs;
+}
+
+function stripNonBmp(text) {
+  return Array.from(String(text || ""))
+    .filter((ch) => ch.codePointAt(0) <= 0xffff)
+    .join("");
+}
+
+function parseFormDocument(html) {
+  // Remove HTML comments before scanning tags
+  const clean = String(html || "").replace(/<!--[\s\S]*?-->/g, "");
+
+  const formMatch = clean.match(/<form\b([^>]*)>([\s\S]*?)<\/form>/i);
+  const formAttrs = formMatch ? parseAttributes(formMatch[1]) : Object.create(null);
+  const scope = formMatch ? formMatch[2] : clean;
+
+  const inputs = [];
+  const inputRe = /<input\b([^>]*?)\/?>/gi;
+  let m;
+  while ((m = inputRe.exec(scope)) !== null) {
+    inputs.push(parseAttributes(m[1]));
+  }
+
+  const buttons = [];
+  const btnRe = /<button\b([^>]*)>([\s\S]*?)<\/button>/gi;
+  while ((m = btnRe.exec(scope)) !== null) {
+    const attrs = parseAttributes(m[1]);
+    attrs._text = stripTags(m[2]);
+    buttons.push(attrs);
+  }
+
+  const selects = [];
+  const selRe = /<select\b([^>]*)>([\s\S]*?)<\/select>/gi;
+  while ((m = selRe.exec(scope)) !== null) {
+    const attrs = parseAttributes(m[1]);
+    const options = [];
+    const optRe = /<option\b([^>]*)>([\s\S]*?)<\/option>/gi;
+    let om;
+    while ((om = optRe.exec(m[2])) !== null) {
+      const oAttrs = parseAttributes(om[1]);
+      const text = stripTags(om[2]);
+      const value = "value" in oAttrs ? oAttrs.value : text;
+      options.push({
+        value,
+        text,
+        selected: "selected" in oAttrs,
+      });
+    }
+    selects.push({ attrs, options });
+  }
+
+  const textareas = [];
+  const taRe = /<textarea\b([^>]*)>([\s\S]*?)<\/textarea>/gi;
+  while ((m = taRe.exec(scope)) !== null) {
+    const attrs = parseAttributes(m[1]);
+    textareas.push({ attrs, value: decodeEntities(m[2]) });
+  }
+
+  return {
+    action: formAttrs.action || "",
+    inputs,
+    buttons,
+    selects,
+    textareas,
+    cleanHtml: clean,
+  };
+}
+
+function buildDefaultFields(doc) {
+  const fields = new URLSearchParams();
+
+  for (const inp of doc.inputs) {
+    const name = inp.name;
+    if (!name) continue;
+    const type = (inp.type || "text").toLowerCase();
+    if (type === "submit" || type === "button" || type === "image" || type === "reset") continue;
+    if ((type === "checkbox" || type === "radio") && !("checked" in inp)) continue;
+    fields.set(name, inp.value ?? "");
+  }
+
+  for (const sel of doc.selects) {
+    const name = sel.attrs.name;
+    if (!name || !sel.options.length) continue;
+    const picked = sel.options.find((o) => o.selected) || sel.options[0];
+    if (picked) fields.set(name, picked.value ?? "");
+  }
+
+  for (const ta of doc.textareas) {
+    const name = ta.attrs.name;
+    if (!name) continue;
+    fields.set(name, ta.value ?? "");
+  }
+
+  return fields;
+}
+
+function findMatchingOptionValue(selectObj, target) {
+  if (!selectObj) return target;
+  const wanted = target.trim().toLowerCase();
+  let partial = null;
+
+  for (const opt of selectObj.options) {
+    const val = (opt.value || "").trim();
+    const txt = (opt.text || "").trim();
+    if (val.toLowerCase() === wanted || txt.toLowerCase() === wanted) {
+      return opt.value;
+    }
+    if (!partial && (txt.toLowerCase().includes(wanted) || val.toLowerCase().includes(wanted))) {
+      partial = opt.value;
+    }
+  }
+  return partial ?? target;
+}
+
+function extractInlineAlert(html) {
+  const match = String(html || "").match(/alert\(\s*(['"`])([\s\S]*?)\1\s*\)/i);
+  return match ? match[2].replace(/\\n/g, " ").trim() : "";
+}
+
+function detectLoginError(html) {
+  const clean = String(html || "").replace(/<!--[\s\S]*?-->/g, "");
+  const patterns = [
+    /<[a-z0-9]+\b[^>]*\bid=["'](?:ctl00_ContentPlaceHolder2_lblError|lblError|[^"']*lblError[^"']*|[^"']*lblMsg[^"']*)["'][^>]*>([\s\S]*?)<\/[a-z0-9]+>/gi,
+    /<[a-z0-9]+\b[^>]*\bclass=["'][^"']*(?:\berror\b|\balert-danger\b|\bvalidation-summary-errors\b)[^"']*["'][^>]*>([\s\S]*?)<\/[a-z0-9]+>/gi,
+  ];
+
+  for (const re of patterns) {
+    let m;
+    while ((m = re.exec(clean)) !== null) {
+      const txt = stripTags(m[1]);
+      if (txt) return txt;
+    }
+  }
+
+  const alertMsg = extractInlineAlert(clean);
+  if (alertMsg && /invalid|wrong|error|incorrect|failed|not found/i.test(alertMsg)) {
+    return alertMsg;
+  }
+  return "";
+}
+
+function hasCaptchaChallenge(html) {
+  return /<(?:input|img)\b[^>]*(?:id|name)=["'][^"']*captcha[^"']*["'][^>]*>/i.test(html);
+}
+
+/* ── Per-Request Cookie Jar & Redirect-Preserving Fetch ─────────────────── */
+
 class CookieJar {
   constructor() {
     this.map = new Map();
@@ -58,9 +235,7 @@ class CookieJar {
       if (!pair) continue;
       const eq = pair.indexOf("=");
       if (eq <= 0) continue;
-      const key = pair.slice(0, eq).trim();
-      const val = pair.slice(eq + 1).trim();
-      this.map.set(key, val);
+      this.map.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
     }
   }
 
@@ -71,7 +246,6 @@ class CookieJar {
   }
 }
 
-/** Fetch helper following HTTP 30x redirects manually so ASP.NET session cookies never drop. */
 async function portalFetch(jar, url, options = {}, maxRedirects = 6) {
   let currentUrl = url;
   let method = options.method || "GET";
@@ -125,133 +299,46 @@ async function portalFetch(jar, url, options = {}, maxRedirects = 6) {
   throw new Error("Too many redirects from Air University QEC portal.");
 }
 
-function stripNonBmp(text) {
-  return Array.from(String(text || ""))
-    .filter((ch) => ch.codePointAt(0) <= 0xffff)
-    .join("");
-}
-
-/** Extract all hidden and current default values from the primary ASP.NET <form>. */
-function extractFormFields($) {
-  const fields = new URLSearchParams();
-  const form = $("form").first();
-  const action = form.attr("action") || "";
-
-  form.find("input").each((_, el) => {
-    const $el = $(el);
-    const name = $el.attr("name");
-    if (!name) return;
-    const type = ($el.attr("type") || "text").toLowerCase();
-    if (type === "submit" || type === "button" || type === "image" || type === "reset") return;
-    if ((type === "checkbox" || type === "radio") && !$el.is(":checked")) return;
-    fields.set(name, $el.attr("value") ?? "");
-  });
-
-  form.find("select").each((_, el) => {
-    const $el = $(el);
-    const name = $el.attr("name");
-    if (!name) return;
-    const selected = $el.find("option:selected").first();
-    const first = $el.find("option").first();
-    const val = selected.length ? selected.attr("value") : first.attr("value");
-    if (val !== undefined) fields.set(name, val);
-  });
-
-  form.find("textarea").each((_, el) => {
-    const $el = $(el);
-    const name = $el.attr("name");
-    if (!name) return;
-    fields.set(name, $el.text() || "");
-  });
-
-  return { fields, action };
-}
-
-function findMatchingOptionValue($, selectEl, target) {
-  const wanted = target.trim().toLowerCase();
-  let partial = null;
-  let exact = null;
-
-  $(selectEl)
-    .find("option")
-    .each((_, opt) => {
-      const val = ($(opt).attr("value") || "").trim();
-      const txt = ($(opt).text() || "").trim();
-      if (val.toLowerCase() === wanted || txt.toLowerCase() === wanted) {
-        exact = val;
-      } else if (!partial && (txt.toLowerCase().includes(wanted) || val.toLowerCase().includes(wanted))) {
-        partial = val;
-      }
-    });
-
-  return exact ?? partial ?? target;
-}
-
-function extractInlineAlert(html) {
-  const match = html.match(/alert\(\s*(['"`])([\s\S]*?)\1\s*\)/i);
-  return match ? match[2].replace(/\\n/g, " ").trim() : "";
-}
-
-function detectLoginError($, html) {
-  const selectors = [
-    ".error",
-    ".alert-danger",
-    "#lblError",
-    "#ctl00_ContentPlaceHolder2_lblError",
-    "[id*='lblError' i]",
-    "[id*='lblMsg' i]",
-    ".validation-summary-errors",
-  ];
-
-  for (const sel of selectors) {
-    const text = $(sel).first().text().trim();
-    if (text) return text;
-  }
-
-  const alertMsg = extractInlineAlert(html);
-  if (alertMsg && /invalid|wrong|error|incorrect|failed|not found/i.test(alertMsg)) {
-    return alertMsg;
-  }
-  return "";
-}
+/* ── Portal Workflow: Login + P-1 / P-10 / P-10A Proformas ──────────────── */
 
 async function loginToPortal(jar, regId, password) {
   const initial = await portalFetch(jar, LOGIN_URL);
-  const $ = cheerio.load(initial.html);
 
-  const hasCaptcha = $("input[id*='captcha' i], input[name*='captcha' i], img[id*='captcha' i]").length > 0;
-  if (hasCaptcha) {
+  if (hasCaptchaChallenge(initial.html)) {
     return {
       ok: false,
       error: "The QEC portal requested a CAPTCHA verification. Please complete it directly on portals.au.edu.pk/qec.",
     };
   }
 
-  const campusEl = $("#ctl00_ContentPlaceHolder2_ddlcampus");
-  const userTypeEl = $("#ctl00_ContentPlaceHolder2_ddlUserType");
-  const regEl = $("#ctl00_ContentPlaceHolder2_txt_regid");
-  const pwEl = $("#ctl00_ContentPlaceHolder2_txt_password");
-  const submitEl = $("#ctl00_ContentPlaceHolder2_btnAccountlogin");
+  const doc = parseFormDocument(initial.html);
+  const byId = (id) => (el) => (el.id || "").toLowerCase() === id.toLowerCase();
 
-  if (!regEl.length || !pwEl.length) {
+  const campusSel = doc.selects.find((s) => byId("ctl00_ContentPlaceHolder2_ddlcampus")(s.attrs));
+  const userTypeSel = doc.selects.find((s) => byId("ctl00_ContentPlaceHolder2_ddlUserType")(s.attrs));
+  const regInp = doc.inputs.find(byId("ctl00_ContentPlaceHolder2_txt_regid"));
+  const pwInp = doc.inputs.find(byId("ctl00_ContentPlaceHolder2_txt_password"));
+  const submitInp = doc.inputs.find(byId("ctl00_ContentPlaceHolder2_btnAccountlogin"));
+
+  if (!regInp || !pwInp) {
     return {
       ok: false,
       error: "Could not locate login fields on portals.au.edu.pk/qec (portal layout may have changed).",
     };
   }
 
-  const { fields, action } = extractFormFields($);
-  const postUrl = action ? new URL(action, initial.url).toString() : LOGIN_URL;
+  const fields = buildDefaultFields(doc);
+  const postUrl = doc.action ? new URL(doc.action, initial.url).toString() : LOGIN_URL;
 
-  const campusName = campusEl.attr("name") || "ctl00$ContentPlaceHolder2$ddlcampus";
-  const userTypeName = userTypeEl.attr("name") || "ctl00$ContentPlaceHolder2$ddlUserType";
-  const regName = regEl.attr("name") || "ctl00$ContentPlaceHolder2$txt_regid";
-  const pwName = pwEl.attr("name") || "ctl00$ContentPlaceHolder2$txt_password";
-  const submitName = submitEl.attr("name") || "ctl00$ContentPlaceHolder2$btnAccountlogin";
-  const submitVal = submitEl.attr("value") || "Login";
+  const campusName = campusSel?.attrs.name || "ctl00$ContentPlaceHolder2$ddlcampus";
+  const userTypeName = userTypeSel?.attrs.name || "ctl00$ContentPlaceHolder2$ddlUserType";
+  const regName = regInp.name || "ctl00$ContentPlaceHolder2$txt_regid";
+  const pwName = pwInp.name || "ctl00$ContentPlaceHolder2$txt_password";
+  const submitName = submitInp?.name || "ctl00$ContentPlaceHolder2$btnAccountlogin";
+  const submitVal = submitInp?.value || "Login";
 
-  fields.set(campusName, findMatchingOptionValue($, campusEl, "Islamabad"));
-  fields.set(userTypeName, findMatchingOptionValue($, userTypeEl, "Student/Alumni"));
+  fields.set(campusName, findMatchingOptionValue(campusSel, "Islamabad"));
+  fields.set(userTypeName, findMatchingOptionValue(userTypeSel, "Student/Alumni"));
   fields.set(regName, regId);
   fields.set(pwName, password);
   fields.set(submitName, submitVal);
@@ -262,8 +349,7 @@ async function loginToPortal(jar, regId, password) {
     body: fields.toString(),
   });
 
-  const $after = cheerio.load(loginRes.html);
-  const errorMsg = detectLoginError($after, loginRes.html);
+  const errorMsg = detectLoginError(loginRes.html);
   if (errorMsg) {
     return { ok: false, error: errorMsg };
   }
@@ -285,88 +371,80 @@ async function processProforma(jar, proforma) {
   const attempts = new Map();
 
   while (count < MAX_ENTRIES_PER_FORM) {
-    const $ = cheerio.load(page.html);
+    const doc = parseFormDocument(page.html);
     let targetSelect = null;
     let chosenValue = "";
     let chosenLabel = "";
 
-    $("select").each((_, sel) => {
-      if (targetSelect) return;
-      const $sel = $(sel);
-      const name = $sel.attr("name");
-      if (!name) return;
-      const options = $sel.find("option").toArray();
-      if (options.length <= 1) return;
-
-      for (let i = 1; i < options.length; i++) {
-        const val = ($(options[i]).attr("value") || "").trim();
-        const lbl = ($(options[i]).text() || "").trim();
+    for (const sel of doc.selects) {
+      if (!sel.attrs.name || sel.options.length <= 1) continue;
+      for (let i = 1; i < sel.options.length; i++) {
+        const val = (sel.options[i].value || "").trim();
+        const lbl = (sel.options[i].text || "").trim();
         if (!val) continue;
         if ((attempts.get(val) || 0) >= 2) continue;
-        targetSelect = $sel;
+        targetSelect = sel;
         chosenValue = val;
         chosenLabel = lbl || `Entry #${count + 1}`;
         break;
       }
-    });
+      if (targetSelect) break;
+    }
 
     if (!targetSelect) break;
 
     attempts.set(chosenValue, (attempts.get(chosenValue) || 0) + 1);
-    const selectName = targetSelect.attr("name");
+    const selectName = targetSelect.attrs.name;
 
-    // Step 1: Trigger ASP.NET AutoPostBack for the selected dropdown option
-    const { fields: selectFields, action: selectAction } = extractFormFields($);
+    // Step 1: ASP.NET AutoPostBack for the selected dropdown entry
+    const selectFields = buildDefaultFields(doc);
     selectFields.set("__EVENTTARGET", selectName);
     selectFields.set("__EVENTARGUMENT", "");
     selectFields.set(selectName, chosenValue);
 
-    const postBackUrl = selectAction ? new URL(selectAction, page.url).toString() : proforma.url;
+    const postBackUrl = doc.action ? new URL(doc.action, page.url).toString() : proforma.url;
     const formPage = await portalFetch(jar, postBackUrl, {
       method: "POST",
       contentType: "application/x-www-form-urlencoded",
       body: selectFields.toString(),
     });
 
-    const $form = cheerio.load(formPage.html);
-    const radios = $form("input[type='radio']");
+    const formDoc = parseFormDocument(formPage.html);
+    const radios = formDoc.inputs.filter((inp) => (inp.type || "").toLowerCase() === "radio" && inp.name);
     if (!radios.length) {
       page = formPage;
       continue;
     }
 
-    // Step 2: Select 'A' (Strongly Agree) for every radio group + populate textareas
-    const { fields: submitFields, action: submitAction } = extractFormFields($form);
+    // Step 2: Mark all radio groups 'A' (Strongly Agree) and fill textareas
+    const submitFields = buildDefaultFields(formDoc);
     const radioGroups = new Map();
-
-    radios.each((_, r) => {
-      const name = $form(r).attr("name");
-      const val = ($form(r).attr("value") || "").trim();
-      if (!name) return;
-      if (!radioGroups.has(name)) radioGroups.set(name, []);
-      radioGroups.get(name).push(val);
-    });
+    for (const r of radios) {
+      if (!radioGroups.has(r.name)) radioGroups.set(r.name, []);
+      radioGroups.get(r.name).push((r.value || "").trim());
+    }
 
     for (const [groupName, vals] of radioGroups.entries()) {
       const pickA = vals.find((v) => v.toUpperCase() === "A");
       submitFields.set(groupName, pickA ?? vals[0] ?? "A");
     }
 
-    $form("textarea").each((idx, ta) => {
-      const name = $form(ta).attr("name");
-      if (!name) return;
+    formDoc.textareas.forEach((ta, idx) => {
+      if (!ta.attrs.name) return;
       const comment = proforma.comments[idx] ?? proforma.comments[proforma.comments.length - 1] ?? "No comments.";
-      submitFields.set(name, stripNonBmp(comment));
+      submitFields.set(ta.attrs.name, stripNonBmp(comment));
     });
 
-    const submitBtn = $form("input[type='submit'], button[type='submit']").first();
-    if (!submitBtn.length) break;
+    const submitInput = formDoc.inputs.find((inp) => (inp.type || "").toLowerCase() === "submit");
+    const submitButton = formDoc.buttons.find((btn) => (btn.type || "submit").toLowerCase() === "submit");
+    const submitControl = submitInput || submitButton;
+    if (!submitControl) break;
 
-    const btnName = submitBtn.attr("name");
-    const btnVal = submitBtn.attr("value") || "Submit";
-    if (btnName) submitFields.set(btnName, btnVal);
+    if (submitControl.name) {
+      submitFields.set(submitControl.name, submitControl.value || submitControl._text || "Submit");
+    }
 
-    const submitUrl = submitAction ? new URL(submitAction, formPage.url).toString() : proforma.url;
+    const submitUrl = formDoc.action ? new URL(formDoc.action, formPage.url).toString() : proforma.url;
     const afterSubmit = await portalFetch(jar, submitUrl, {
       method: "POST",
       contentType: "application/x-www-form-urlencoded",
