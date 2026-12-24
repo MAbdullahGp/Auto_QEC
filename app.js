@@ -209,14 +209,20 @@
       const dt = Math.min((now - lastNow) / 1000, 0.05);
       lastNow = now;
 
+      const prevX = shaderState.mouseX;
+      const prevY = shaderState.mouseY;
       shaderState.mouseX += (shaderState.targetMouseX - shaderState.mouseX) * 0.06;
       shaderState.mouseY += (shaderState.targetMouseY - shaderState.mouseY) * 0.06;
       shaderState.energy += (shaderState.targetEnergy - shaderState.energy) * 0.05;
       shaderState.tone += (shaderState.targetTone - shaderState.tone) * 0.05;
 
+      const mouseSpeed = Math.hypot(shaderState.mouseX - prevX, shaderState.mouseY - prevY) / Math.max(dt, 0.008);
+
       if (!REDUCED_MOTION.matches) {
         simTime += dt;
       }
+
+      sound.updateMist(simTime, shaderState.mouseX, shaderState.mouseY, mouseSpeed, shaderState.energy);
 
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform1f(uTime, simTime);
@@ -260,25 +266,142 @@
   }
 
   /* ------------------------------------------------------------------------
-     2. OPTIONAL SPATIAL WEB AUDIO MICRO-ACOUSTICS
+     2. SPATIAL WEB AUDIO — LIVING MIST AMBIENT SOUNDSCAPE + INTERACTION SFX
      ------------------------------------------------------------------------ */
   const sound = (() => {
-    let enabled = false;
+    let enabled = true;
     let ctx = null;
+    let masterGain = null;
+    let ambientStarted = false;
+    let padFilter = null;
+    let windFilter = null;
+    let windGain = null;
+    let windPanner = null;
+
+    const MASTER_LEVEL = 0.78;
+
+    function createPinkNoiseBuffer(ac, seconds = 4) {
+      const length = Math.floor(ac.sampleRate * seconds);
+      const buffer = ac.createBuffer(1, length, ac.sampleRate);
+      const data = buffer.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.96900 * b2 + white * 0.1538520;
+        b3 = 0.86650 * b3 + white * 0.3104856;
+        b4 = 0.55000 * b4 + white * 0.5329522;
+        b5 = -0.7616 * b5 - white * 0.0168980;
+        data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.045;
+        b6 = white * 0.115926;
+      }
+      // Crossfade loop seam smoothly
+      const fade = Math.min(2400, Math.floor(length * 0.05));
+      for (let i = 0; i < fade; i++) {
+        const t = i / fade;
+        data[length - fade + i] = data[length - fade + i] * (1 - t) + data[i] * t;
+      }
+      return buffer;
+    }
+
+    function startAmbientGraph(ac) {
+      if (ambientStarted || !masterGain) return;
+      ambientStarted = true;
+
+      // Layer A: Deep atmospheric obsidian drone chord (D2 + A2 + A3)
+      padFilter = ac.createBiquadFilter();
+      padFilter.type = "lowpass";
+      padFilter.frequency.value = 260;
+      padFilter.Q.value = 0.9;
+
+      const padGain = ac.createGain();
+      padGain.gain.value = 0.22;
+      padFilter.connect(padGain);
+      padGain.connect(masterGain);
+
+      const voices = [
+        { freq: 73.42, type: "sine", detune: 0, gain: 0.55 },
+        { freq: 110.0, type: "triangle", detune: 3.5, gain: 0.26 },
+        { freq: 146.83, type: "sine", detune: -4.0, gain: 0.20 },
+        { freq: 220.0, type: "sine", detune: 2.5, gain: 0.09 },
+      ];
+
+      for (const v of voices) {
+        const osc = ac.createOscillator();
+        const vg = ac.createGain();
+        osc.type = v.type;
+        osc.frequency.value = v.freq;
+        osc.detune.value = v.detune;
+        vg.gain.value = v.gain;
+        osc.connect(vg);
+        vg.connect(padFilter);
+        osc.start();
+      }
+
+      // Layer B: Cursor-reactive living mist wind (filtered pink noise + stereo pan)
+      const noiseSrc = ac.createBufferSource();
+      noiseSrc.buffer = createPinkNoiseBuffer(ac, 4);
+      noiseSrc.loop = true;
+
+      windFilter = ac.createBiquadFilter();
+      windFilter.type = "bandpass";
+      windFilter.frequency.value = 290;
+      windFilter.Q.value = 1.45;
+
+      windGain = ac.createGain();
+      windGain.gain.value = 0.16;
+
+      noiseSrc.connect(windFilter);
+      windFilter.connect(windGain);
+
+      if (typeof ac.createStereoPanner === "function") {
+        windPanner = ac.createStereoPanner();
+        windPanner.pan.value = 0;
+        windGain.connect(windPanner);
+        windPanner.connect(masterGain);
+      } else {
+        windGain.connect(masterGain);
+      }
+
+      noiseSrc.start();
+    }
 
     function ensureContext() {
       if (!ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) ctx = new AudioCtx();
+        if (!AudioCtx) return null;
+        ctx = new AudioCtx();
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.ratio.value = 3;
+        masterGain = ctx.createGain();
+        masterGain.gain.value = 0.0001;
+        masterGain.connect(comp);
+        comp.connect(ctx.destination);
       }
-      if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+      startAmbientGraph(ctx);
+      if (enabled && ctx.state === "suspended") {
+        ctx.resume().then(() => {
+          if (enabled && !document.hidden) rampMaster(MASTER_LEVEL, 0.55);
+        }).catch(() => {});
+      } else if (enabled && ctx.state === "running" && !document.hidden) {
+        rampMaster(MASTER_LEVEL, 0.45);
+      }
       return ctx;
     }
 
-    function tone(freq, duration = 0.08, gainPeak = 0.025, type = "sine", glideTo = null) {
+    function rampMaster(target, seconds = 0.35) {
+      if (!ctx || !masterGain) return;
+      const now = ctx.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setTargetAtTime(Math.max(0.0001, target), now, seconds / 3);
+    }
+
+    function tone(freq, duration = 0.1, gainPeak = 0.11, type = "sine", glideTo = null) {
       if (!enabled) return;
       const ac = ensureContext();
-      if (!ac) return;
+      if (!ac || ac.state !== "running") return;
       const now = ac.currentTime;
       const osc = ac.createOscillator();
       const gain = ac.createGain();
@@ -286,32 +409,99 @@
       osc.frequency.setValueAtTime(freq, now);
       if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, now + duration);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.014);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
       osc.connect(gain);
-      gain.connect(ac.destination);
+      gain.connect(masterGain);
       osc.start(now);
-      osc.stop(now + duration + 0.02);
+      osc.stop(now + duration + 0.03);
+    }
+
+    function init() {
+      // Attempt immediate start (succeeds if browser allows autoplay)
+      ensureContext();
+
+      // Seamless unlock on first user interaction when browser autoplay policy holds AudioContext suspended
+      const unlock = (e) => {
+        if (!enabled) return;
+        if (e.target && e.target.closest && e.target.closest("#soundToggle")) return;
+        const ac = ensureContext();
+        if (ac && ac.state === "running") {
+          window.removeEventListener("pointerdown", unlock, true);
+          window.removeEventListener("keydown", unlock, true);
+          window.removeEventListener("touchstart", unlock, true);
+        }
+      };
+      window.addEventListener("pointerdown", unlock, true);
+      window.addEventListener("keydown", unlock, true);
+      window.addEventListener("touchstart", unlock, true);
+
+      // Pause cleanly when switching away from the tab
+      document.addEventListener("visibilitychange", () => {
+        if (!ctx || !enabled) return;
+        if (document.hidden) {
+          rampMaster(0.0001, 0.25);
+        } else if (ctx.state === "running") {
+          rampMaster(MASTER_LEVEL, 0.45);
+        }
+      });
     }
 
     return {
+      init,
       toggle() {
         enabled = !enabled;
         if (enabled) {
-          ensureContext();
-          tone(392, 0.12, 0.024, "sine", 523.25);
+          const ac = ensureContext();
+          if (ac) {
+            ac.resume().then(() => {
+              rampMaster(MASTER_LEVEL, 0.4);
+              tone(392, 0.16, 0.14, "sine", 523.25);
+            }).catch(() => {});
+          }
+        } else if (ctx) {
+          rampMaster(0.0001, 0.28);
+          setTimeout(() => {
+            if (!enabled && ctx && ctx.state === "running") {
+              ctx.suspend().catch(() => {});
+            }
+          }, 340);
         }
         return enabled;
       },
+      updateMist(simTime, mouseX, mouseY, mouseSpeed, energy) {
+        if (!enabled || !ctx || ctx.state !== "running") return;
+        const now = ctx.currentTime;
+        const clampedSpeed = Math.min(mouseSpeed || 0, 2.2);
+        const breathe = 0.5 + 0.5 * Math.sin(simTime * 0.42);
+
+        if (padFilter) {
+          const padFreq = 220 + breathe * 95 + clampedSpeed * 110 + energy * 180;
+          padFilter.frequency.setTargetAtTime(padFreq, now, 0.18);
+        }
+        if (windFilter) {
+          const windFreq = 240 + (1 - mouseY) * 260 + clampedSpeed * 220 + energy * 160;
+          windFilter.frequency.setTargetAtTime(windFreq, now, 0.14);
+        }
+        if (windGain) {
+          const targetWind = 0.15 + breathe * 0.05 + clampedSpeed * 0.16 + energy * 0.12;
+          windGain.gain.setTargetAtTime(Math.min(targetWind, 0.55), now, 0.14);
+        }
+        if (windPanner) {
+          const pan = Math.max(-0.55, Math.min(0.55, (mouseX - 0.5) * 1.1));
+          windPanner.pan.setTargetAtTime(pan, now, 0.14);
+        }
+      },
       hover() {
-        tone(440, 0.045, 0.011, "sine");
+        tone(480, 0.085, 0.10, "sine", 540);
       },
       success() {
-        tone(523.25, 0.22, 0.024, "sine");
-        setTimeout(() => tone(659.25, 0.3, 0.022, "sine"), 100);
+        tone(523.25, 0.28, 0.17, "sine");
+        setTimeout(() => tone(659.25, 0.34, 0.16, "sine"), 95);
+        setTimeout(() => tone(783.99, 0.42, 0.14, "sine"), 190);
       },
       hint() {
-        tone(330, 0.09, 0.018, "triangle", 392);
+        tone(349.23, 0.14, 0.14, "triangle", 440);
       },
     };
   })();
@@ -474,6 +664,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    sound.init();
     initLivingMist();
     initCursorAndMagnetics();
     initBookmarklet();
