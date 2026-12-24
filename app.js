@@ -268,10 +268,10 @@
     let masterGain = null;
     let reverbNode = null;
 
-    const MASTER_LEVEL = 0.72;
+    const MASTER_LEVEL = 0.90;
 
     /** Short warm stereo hall reverb for tactile UI chimes. */
-    function createHallReverb(ac, duration = 1.6, decay = 3.2) {
+    function createHallReverb(ac, duration = 1.4, decay = 3.2) {
       const length = Math.floor(ac.sampleRate * duration);
       const impulse = ac.createBuffer(2, length, ac.sampleRate);
       for (let ch = 0; ch < 2; ch++) {
@@ -279,7 +279,7 @@
         let lp = 0;
         for (let i = 0; i < length; i++) {
           const t = i / length;
-          const env = Math.pow(1 - t, decay) * Math.min(1, i / (ac.sampleRate * 0.015));
+          const env = Math.pow(1 - t, decay) * Math.min(1, i / (ac.sampleRate * 0.012));
           lp = lp * 0.8 + (Math.random() * 2 - 1) * 0.2;
           data[i] = lp * env;
         }
@@ -296,7 +296,7 @@
         ctx = new AudioCtx();
 
         const comp = ctx.createDynamicsCompressor();
-        comp.threshold.value = -16;
+        comp.threshold.value = -12;
         comp.ratio.value = 3;
 
         masterGain = ctx.createGain();
@@ -304,23 +304,18 @@
 
         reverbNode = createHallReverb(ctx);
         const reverbReturn = ctx.createGain();
-        reverbReturn.gain.value = 0.45;
+        reverbReturn.gain.value = 0.42;
         reverbNode.connect(reverbReturn);
         reverbReturn.connect(masterGain);
 
         masterGain.connect(comp);
         comp.connect(ctx.destination);
       }
-      if (enabled && ctx.state === "suspended") {
-        ctx.resume().catch(() => {});
-      }
       return ctx;
     }
 
-    function playChime(freq, peak = 0.09, attack = 0.015, release = 0.55) {
-      if (!enabled) return;
-      const ac = ensureContext();
-      if (!ac || ac.state !== "running" || !reverbNode) return;
+    function triggerChime(ac, freq, peak, attack, release, glideTo) {
+      if (!enabled || ac.state !== "running" || !reverbNode) return;
       const now = ac.currentTime;
 
       const osc1 = ac.createOscillator();
@@ -331,12 +326,16 @@
 
       osc1.type = "sine";
       osc1.frequency.setValueAtTime(freq, now);
-      osc2.type = "sine";
+      if (glideTo) {
+        osc1.frequency.exponentialRampToValueAtTime(glideTo, now + Math.min(0.14, release));
+      }
+
+      osc2.type = "triangle";
       osc2.frequency.setValueAtTime(freq * 2, now);
-      overtoneGain.gain.value = 0.14;
+      overtoneGain.gain.value = 0.16;
 
       filter.type = "lowpass";
-      filter.frequency.setValueAtTime(Math.min(freq * 3, 2400), now);
+      filter.frequency.setValueAtTime(Math.min(freq * 4, 3400), now);
 
       env.gain.setValueAtTime(0.0001, now);
       env.gain.linearRampToValueAtTime(peak, now + attack);
@@ -348,9 +347,9 @@
       filter.connect(env);
 
       const dry = ac.createGain();
-      dry.gain.value = 0.45;
+      dry.gain.value = 0.85;
       const wet = ac.createGain();
-      wet.gain.value = 0.65;
+      wet.gain.value = 0.50;
 
       env.connect(dry);
       dry.connect(masterGain);
@@ -363,15 +362,39 @@
       osc2.stop(now + attack + release + 0.08);
     }
 
+    function playChime(freq, peak = 0.24, attack = 0.008, release = 0.28, glideTo = null) {
+      if (!enabled) return;
+      const ac = ensureContext();
+      if (!ac) return;
+      if (ac.state === "running") {
+        triggerChime(ac, freq, peak, attack, release, glideTo);
+      } else {
+        ac.resume()
+          .then(() => triggerChime(ac, freq, peak, attack, release, glideTo))
+          .catch(() => {});
+      }
+    }
+
     function init() {
+      // Try unlocking immediately on load (succeeds on browsers with autoplay permission)
+      const initial = ensureContext();
+      if (initial && initial.state === "suspended") {
+        initial.resume().catch(() => {});
+      }
+
       const unlock = () => {
         if (!enabled) return;
         const ac = ensureContext();
-        if (ac && ac.state === "running") {
-          window.removeEventListener("pointerdown", unlock, true);
-          window.removeEventListener("keydown", unlock, true);
-          window.removeEventListener("touchstart", unlock, true);
-        }
+        if (!ac) return;
+        ac.resume()
+          .then(() => {
+            if (ac.state === "running") {
+              window.removeEventListener("pointerdown", unlock, true);
+              window.removeEventListener("keydown", unlock, true);
+              window.removeEventListener("touchstart", unlock, true);
+            }
+          })
+          .catch(() => {});
       };
       window.addEventListener("pointerdown", unlock, true);
       window.addEventListener("keydown", unlock, true);
@@ -383,23 +406,20 @@
       toggle() {
         enabled = !enabled;
         if (enabled) {
-          const ac = ensureContext();
-          if (ac) {
-            ac.resume().then(() => playChime(523.25, 0.10, 0.015, 0.7)).catch(() => {});
-          }
+          playChime(523.25, 0.26, 0.008, 0.35, 659.25);
         }
         return enabled;
       },
       hover() {
-        playChime(587.33, 0.085, 0.012, 0.42);
+        playChime(540, 0.24, 0.006, 0.22, 660);
       },
       success() {
-        playChime(523.25, 0.12, 0.015, 0.9);
-        setTimeout(() => playChime(659.25, 0.11, 0.015, 1.0), 95);
-        setTimeout(() => playChime(783.99, 0.10, 0.015, 1.2), 190);
+        playChime(523.25, 0.28, 0.01, 0.55);
+        setTimeout(() => playChime(659.25, 0.26, 0.01, 0.65), 90);
+        setTimeout(() => playChime(783.99, 0.24, 0.01, 0.8), 180);
       },
       hint() {
-        playChime(493.88, 0.095, 0.015, 0.65);
+        playChime(466.16, 0.24, 0.008, 0.38, 587.33);
       },
     };
   })();
@@ -416,6 +436,13 @@
       },
       { passive: true }
     );
+
+    // Always bind hover chimes on every button & link (independent of cursor/reduced-motion)
+    document.querySelectorAll("button, a").forEach((el) => {
+      el.addEventListener("mouseenter", () => {
+        sound.hover();
+      });
+    });
 
     if (!FINE_POINTER.matches || REDUCED_MOTION.matches) return;
 
@@ -454,7 +481,6 @@
     document.querySelectorAll("button, a").forEach((el) => {
       el.addEventListener("pointerenter", () => {
         document.body.classList.add("cursor-hover");
-        sound.hover();
       });
       el.addEventListener("pointerleave", () => {
         document.body.classList.remove("cursor-hover");
