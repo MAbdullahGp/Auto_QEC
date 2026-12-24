@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Air University QEC Auto-Filler — minimalist portal automation.">
+  <meta name="theme-color" content="#050608">
+  <title>Air University — QEC Portal</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Real-time WebGL GLSL Living Mist Atmosphere -->
+  <canvas id="mistCanvas" class="mist-canvas" aria-hidden="true"></canvas>
+
+  <!-- Subtle Custom Studio Cursor (fine desktop pointers only) -->
+  <div class="cursor-dot" id="cursorDot" aria-hidden="true"></div>
+  <div class="cursor-ring" id="cursorRing" aria-hidden="true"></div>
+
+  <!-- Minimal Four-Corner Spatial Frame -->
+  <header class="corner-bar corner-top">
+    <div class="corner-mark">
+      <span class="mark-dot" aria-hidden="true"></span>
+      <span>AIR UNIVERSITY</span>
+      <span class="mark-slash" aria-hidden="true">/</span>
+      <span class="mark-muted">QEC</span>
+    </div>
+
+    <button
+      type="button"
+      class="sound-toggle"
+      id="soundToggle"
+      aria-pressed="false"
+      aria-label="Toggle interaction sound"
+      data-magnetic
+    >
+      <span class="eq-bars" aria-hidden="true">
+        <i></i><i></i><i></i>
+      </span>
+      <span class="sound-label" id="soundLabel">SOUND OFF</span>
+    </button>
+  </header>
+
+  <!-- Center Stage — Unboxed Editorial Experience -->
+  <main class="stage">
+    <div class="stage-inner">
+      <h1 class="hero-title" aria-label="Air University QEC Portal">
+        <span class="title-mask"><span class="title-line title-light">Air University</span></span>
+        <span class="title-mask"><span class="title-line title-bold">QEC Portal</span></span>
+      </h1>
+
+      <form class="portal-form" id="qecForm" autocomplete="off" novalidate>
+        <div class="field" data-field>
+          <input
+            id="regId"
+            name="regId"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder=" "
+            required
+          >
+          <label for="regId">Registration ID</label>
+          <span class="field-beam" aria-hidden="true"></span>
+        </div>
+
+        <div class="field field-password" data-field>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="new-password"
+            placeholder=" "
+            required
+          >
+          <label for="password">Password</label>
+          <button
+            type="button"
+            class="reveal-btn"
+            id="revealBtn"
+            aria-label="Show password"
+            aria-pressed="false"
+          >
+            <svg class="ico eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7S2 12 2 12Z"/>
+              <circle cx="12" cy="12" r="2.8"/>
+            </svg>
+            <svg class="ico eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17.9 17.9A10.6 10.6 0 0 1 12 19c-6.2 0-10-7-10-7a18.2 18.2 0 0 1 5.1-5.8"/>
+              <path d="M9.9 5.2A10.4 10.4 0 0 1 12 5c6.2 0 10 7 10 7a18.8 18.8 0 0 1-2.3 3.2"/>
+              <line x1="2" y1="2" x2="22" y2="22"/>
+            </svg>
+          </button>
+          <span class="field-beam" aria-hidden="true"></span>
+        </div>
+
+        <div class="submit-row">
+          <button type="submit" class="magnetic-btn" id="submitBtn" data-magnetic>
+            <span class="btn-curtain" aria-hidden="true"></span>
+            <span class="btn-content">
+              <span class="btn-label" id="btnLabel">Auto-Fill Forms</span>
+              <svg class="btn-arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="3.5" y1="10" x2="15.5" y2="10"/>
+                <polyline points="10.5 5 15.5 10 10.5 15"/>
+              </svg>
+            </span>
+          </button>
+        </div>
+
+        <!-- Single-line kinetic status feedback (hidden while idle) -->
+        <div class="status-line" id="statusLine" role="status" aria-live="polite" data-state="idle">
+          <span class="status-pulse" aria-hidden="true"></span>
+          <span class="status-text" id="statusText"></span>
+          <button type="button" class="reset-link" id="resetBtn" hidden>Reset</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <footer class="corner-bar corner-bottom">
+    <span class="coords">33.7138° N &nbsp;·&nbsp; 73.0247° E</span>
+    <span class="privacy-note">MEMORY ONLY &nbsp;·&nbsp; ZERO STORAGE</span>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
