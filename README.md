@@ -21,8 +21,8 @@ A fast, free, open-source browser bookmarklet for **Air University (AU)** studen
 ## Run Locally
 
 ```bash
-git clone https://github.com/MAbdullahGp/au-qec-autofiller.git
-cd au-qec-autofiller
+git clone https://github.com/MAbdullahGp/Auto_QEC.git
+cd Auto_QEC
 npm run dev
 ```
 
