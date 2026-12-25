@@ -204,8 +204,10 @@
 
     let simTime = 8.4;
     let lastNow = performance.now();
+    let rafId = 0;
 
     function render(now) {
+      rafId = 0;
       const dt = Math.min((now - lastNow) / 1000, 0.05);
       lastNow = now;
 
@@ -225,10 +227,17 @@
       gl.uniform1f(uTone, shaderState.tone);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
 
-      if (!REDUCED_MOTION.matches) {
-        requestAnimationFrame(render);
+      if (!REDUCED_MOTION.matches && !document.hidden) {
+        rafId = requestAnimationFrame(render);
       }
     }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && !REDUCED_MOTION.matches && !rafId) {
+        lastNow = performance.now();
+        rafId = requestAnimationFrame(render);
+      }
+    });
 
     render(performance.now());
   }
@@ -437,8 +446,8 @@
       { passive: true }
     );
 
-    // Always bind hover chimes on every button & link (independent of cursor/reduced-motion)
-    document.querySelectorAll("button, a").forEach((el) => {
+    // Always bind hover chimes on interactive controls (independent of cursor/reduced-motion)
+    document.querySelectorAll("button, a, summary").forEach((el) => {
       el.addEventListener("mouseenter", () => {
         sound.hover();
       });
@@ -478,7 +487,7 @@
     };
     requestAnimationFrame(ringLoop);
 
-    document.querySelectorAll("button, a").forEach((el) => {
+    document.querySelectorAll("button, a, summary").forEach((el) => {
       el.addEventListener("pointerenter", () => {
         document.body.classList.add("cursor-hover");
       });

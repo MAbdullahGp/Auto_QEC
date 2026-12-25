@@ -1,0 +1,7 @@
+# Robots policy for Air University QEC Auto-Filler
+# https://au-qec-autofiller.netlify.app/
+
+User-agent: *
+Allow: /
+
+Sitemap: https://au-qec-autofiller.netlify.app/sitemap.xml

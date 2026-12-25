@@ -1,19 +1,22 @@
-# AU QEC Auto-Filler
+# Air University QEC Auto-Filler (AU QEC Auto-Fill)
 
-A fast, minimalist browser tool for Air University students to complete pending QEC evaluation surveys (`P-1` Course Evaluation, `P-10` Teacher Evaluation, `P-10A` Online Learning Feedback) in one click after signing in.
+**Live Website:** [https://au-qec-autofiller.netlify.app/](https://au-qec-autofiller.netlify.app/)
+
+A fast, free, open-source browser bookmarklet for **Air University (AU)** students to complete pending HEC Quality Enhancement Cell (**QEC**) evaluation surveys (`P-1` Course Evaluation, `P-10` Teacher Evaluation, and `P-10A` Online Learning Feedback) on `portals.au.edu.pk/qec` in one click after manual CAPTCHA login.
 
 ## How to Use
 
-1. Open the website and drag the **AU QEC Auto-Fill** button onto your browser's bookmarks bar (or click **Copy Script** and save it as a bookmark URL).
-2. Sign in and complete the CAPTCHA directly on [portals.au.edu.pk/qec/login.aspx](https://portals.au.edu.pk/qec/login.aspx).
-3. Once logged in, click your **AU QEC Auto-Fill** bookmark — a compact status HUD completes all pending evaluations right inside your tab.
+1. Open [Air University QEC Auto-Filler](https://au-qec-autofiller.netlify.app/) and drag the **AU QEC Auto-Fill** button onto your browser's bookmarks bar (press `Ctrl+Shift+B` / `Cmd+Shift+B` if hidden — or click **Copy Script** and save it as a bookmark URL).
+2. Sign in and solve the CAPTCHA directly on [portals.au.edu.pk/qec/login.aspx](https://portals.au.edu.pk/qec/login.aspx).
+3. Once logged in, click your **AU QEC Auto-Fill** bookmark — a compact in-tab status HUD completes all pending `P-1`, `P-10`, and `P-10A` evaluations automatically.
 
 ## Highlights
 
-- **100% Client-Side & Private** — runs entirely inside your authenticated browser tab; your Registration ID and password never leave `portals.au.edu.pk`.
-- **CAPTCHA Friendly** — you log in normally on Air University's portal, then trigger auto-fill once signed in.
+- **100% Client-Side & Private** — runs strictly inside your authenticated browser tab; your Air University Registration ID and password never leave `portals.au.edu.pk`.
+- **Full CAPTCHA Compatibility** — sign in normally on Air University's portal, then trigger auto-fill once authenticated.
+- **No Chrome Extension Required** — works natively across Chrome, Edge, Brave, Firefox, Opera, and Safari without requesting all-site extension permissions.
 - **Zero Dependencies** — lightweight vanilla HTML, CSS, and JavaScript with a real-time WebGL atmospheric shader.
-- **Safe Controls** — built-in **STOP** button and duplicate-entry loop protection.
+- **Safe Controls** — live floating HUD with a one-click **STOP** button and duplicate-entry loop protection.
 
 ## Run Locally
 

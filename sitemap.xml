@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://au-qec-autofiller.netlify.app/</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://au-qec-autofiller.netlify.app/og-image.png</image:loc>
+      <image:title>Air University QEC Auto-Filler — One-Click AU QEC Tool</image:title>
+      <image:caption>Free client-side Air University QEC auto-filler bookmarklet for P-1 Course, P-10 Teacher, and P-10A Online Learning evaluations on portals.au.edu.pk.</image:caption>
+    </image:image>
+  </url>
+</urlset>
