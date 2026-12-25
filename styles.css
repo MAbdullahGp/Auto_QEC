@@ -273,7 +273,6 @@ body {
 }
 
 .nav-link,
-.repo-link,
 .scroll-cue {
   pointer-events: auto;
   display: inline-flex;
@@ -284,15 +283,8 @@ body {
   transition: color 180ms ease;
 }
 
-.gh-ico {
-  width: 13px;
-  height: 13px;
-  flex: none;
-}
-
 @media (hover: hover) and (pointer: fine) {
   .nav-link:hover,
-  .repo-link:hover,
   .scroll-cue:hover {
     color: var(--gold);
   }
