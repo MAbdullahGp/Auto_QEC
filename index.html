@@ -264,14 +264,6 @@
           },
           {
             "@type": "Question",
-            "name": "Why is the Air University QEC Forgot Password option currently unavailable?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Air University's official QEC password reset page on portals.au.edu.pk is intermittently offline or disabled during peak evaluation periods. If you cannot log in to the AU QEC portal, contact your department coordinator or the Air University IT/QEC helpdesk to reset your credentials."
-            }
-          },
-          {
-            "@type": "Question",
             "name": "Can I stop the auto-filler midway or give custom feedback for a specific teacher?",
             "acceptedAnswer": {
               "@type": "Answer",
@@ -367,31 +359,6 @@
           </a>
 
           <div class="secondary-links">
-            <a
-              href="https://portals.au.edu.pk/qec/login.aspx"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="quiet-link"
-              id="openPortalLink"
-            >
-              <span>Open QEC Portal</span>
-              <span aria-hidden="true">↗</span>
-            </a>
-
-            <span class="link-sep" aria-hidden="true">·</span>
-
-            <!-- Temporarily a button while Air University's QEC password reset page is down -->
-            <button
-              type="button"
-              class="quiet-link"
-              id="forgotPasswordLink"
-              title="Forgot password for QEC is currently down on Air University’s portal."
-            >
-              <span>Forgot Password</span>
-            </button>
-
-            <span class="link-sep" aria-hidden="true">·</span>
-
             <button type="button" class="quiet-link" id="copyScriptBtn">
               <span id="copyBtnLabel">Copy Script</span>
             </button>
@@ -444,7 +411,7 @@
       <h2 class="doc-heading" id="forms-heading">Supported Air University QEC Evaluation Forms</h2>
       <p class="doc-intro">
         Built specifically for the official Air University (AU) Quality Enhancement Cell portal at
-        <a href="https://portals.au.edu.pk/qec/login.aspx" target="_blank" rel="noopener noreferrer" class="inline-link">portals.au.edu.pk/qec</a>,
+        <code>portals.au.edu.pk/qec</code>,
         this lightweight auto-filler handles ASP.NET WebForms postbacks cleanly across every standard HEC student survey in a single run.
       </p>
 
@@ -505,7 +472,7 @@
           <div class="guide-copy">
             <h3>Sign In &amp; Solve CAPTCHA Directly on Air University’s Portal</h3>
             <p>
-              Open <a href="https://portals.au.edu.pk/qec/login.aspx" target="_blank" rel="noopener noreferrer" class="inline-link">portals.au.edu.pk/qec/login.aspx</a>, select your campus if prompted, enter your AU Registration ID and password directly on Air University’s own server, and solve the login CAPTCHA manually.
+              Open <code>portals.au.edu.pk/qec/login.aspx</code>, select your campus if prompted, enter your AU Registration ID and password directly on Air University’s own server, and solve the login CAPTCHA manually.
             </p>
           </div>
         </li>
@@ -615,13 +582,6 @@
           <summary>How do I install the AU QEC Auto-Fill bookmarklet if I cannot drag the button?</summary>
           <p>
             First press Ctrl+Shift+B on Windows or Linux (Cmd+Shift+B on macOS) to reveal your bookmarks bar. If dragging still does not work in your browser, click Copy Script beneath the button, right-click your bookmarks bar, choose Add Page or Add Bookmark, name it AU QEC Auto-Fill, and paste the copied javascript code into the URL field.
-          </p>
-        </details>
-
-        <details class="faq-item">
-          <summary>Why is the Air University QEC Forgot Password option currently unavailable?</summary>
-          <p>
-            Air University’s official QEC password reset page on portals.au.edu.pk is intermittently offline or disabled during peak evaluation periods. If you cannot log in to the AU QEC portal, contact your department coordinator or the Air University IT/QEC helpdesk to reset your credentials.
           </p>
         </details>
 

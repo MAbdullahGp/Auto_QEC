@@ -495,10 +495,6 @@ body {
   transition: color 180ms ease, border-color 180ms ease;
 }
 
-.link-sep {
-  color: var(--ivory-muted);
-}
-
 @media (hover: hover) and (pointer: fine) {
   .quiet-link:hover {
     color: var(--gold);

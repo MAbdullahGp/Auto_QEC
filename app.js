@@ -515,7 +515,6 @@
      ------------------------------------------------------------------------ */
   function initBookmarklet() {
     const bookmarkLink = document.getElementById("bookmarkletLink");
-    const forgotBtn = document.getElementById("forgotPasswordLink");
     const copyBtn = document.getElementById("copyScriptBtn");
     const copyLabel = document.getElementById("copyBtnLabel");
     const statusLine = document.getElementById("statusLine");
@@ -567,13 +566,6 @@
       sound.hint();
       showStatus("info", "Drag this button to your bookmarks bar — or click Copy Script below.", 4800);
     });
-
-    if (forgotBtn && !forgotBtn.hasAttribute("href")) {
-      forgotBtn.addEventListener("click", () => {
-        sound.hint();
-        showStatus("info", "Forgot password for QEC is currently down on Air University’s portal.", 5000);
-      });
-    }
 
     copyBtn.addEventListener("click", async () => {
       if (!bookmarkletHref) return;
